@@ -1,11 +1,62 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createApp } from "./app.js";
+
+test("votes script shows voting order, numeric counts and the lowest unique winner", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "vote100-script-test-"));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const path = join(directory, "votes.sqlite");
+  const { close } = createApp({ databasePath: path, mode: "voting" });
+  close();
+  const database = new DatabaseSync(path);
+  t.after(() => database.close());
+  const run = () => {
+    const result = spawnSync("bash", [new URL("../votes.sh", import.meta.url).pathname], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: directory,
+        PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+        DATABASE_PATH: path,
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  assert.match(run(), /Total votes: 0\nNo votes yet\.\nNo current winner:/);
+
+  const insert = database.prepare(
+    "INSERT INTO participants (token, vote, name, voted_seq) VALUES (?, ?, ?, ?)",
+  );
+  insert.run("one", 2, "Alex", 2);
+  insert.run("two", 2, "Sam", 1);
+  assert.match(run(), /No current winner: no number was picked exactly once\./);
+
+  insert.run("three", 11, "Lee", 3);
+  insert.run("four", 7, "Mina", 4);
+  insert.run("legacy", 100, "", null);
+  insert.run("not-voted", null, null, null);
+  const output = run();
+  assert.match(output, /Total votes: 5/);
+  const [chronological, summary] = output.split("Votes by chosen number (ascending):");
+  const names = ["Anonymous", "Sam", "Alex", "Lee", "Mina"];
+  for (let index = 1; index < names.length; index++) {
+    assert.ok(chronological.indexOf(names[index - 1]) < chronological.indexOf(names[index]));
+  }
+  const rows = summary.split("\n").filter((line) => /│\s+\d+\s+│/.test(line));
+  assert.deepEqual(rows.map((line) => Number(line.match(/│\s+\d+\s+│\s+(\d+)\s+│/)[1])),
+    [2, 7, 11, 100]);
+  assert.match(rows[0], /│\s+2\s+│\s+2\s+│\s+'Sam, Alex'/);
+  assert.match(rows[1], /│\s+7\s+│\s+1\s+│\s+'Mina'.*>>> CURRENT WINNER <<</);
+  assert.equal(rows.filter((line) => line.includes("CURRENT WINNER")).length, 1);
+  assert.match(output, />>> CURRENT WINNER: Mina, number 7 \(1 vote\) <<</);
+});
 
 async function startServer(databasePath, mode = "sondage", secureCookie = false, options = {}) {
   const { app, close } = createApp({ databasePath, mode, secureCookie, ...options });

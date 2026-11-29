@@ -310,6 +310,7 @@ function App() {
       <footer className="page-footer">
         <span>VOTE 100 <span className="footer-dot">·</span> THE LOWEST UNIQUE NUMBER</span>
         <span>{mode === "resultats" ? "Each cell shows its vote count." : "Your choice stays secret until the reveal."}</span>
+        <span>vibe coded with Claude &amp; GPT</span>
       </footer>
     </main>
   );

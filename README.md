@@ -52,6 +52,8 @@ Reload Apache after enabling the modules and updating the virtual host.
 
 To reset the poll, stop the server and run `bash clean.sh`. Confirm by typing `RESET`; all votes and participant names in the configured SQLite database will be deleted. Set `DATABASE_PATH` if the server uses a non-default database file.
 
+To inspect the current votes locally, run `bash votes.sh`. It prints the total, each voter's name and number in voting order, then a summary sorted by chosen number with occurrence counts and voter names. It highlights the current winner: the lowest number picked exactly once, or reports that there is no winner yet. It uses a read-only database connection, without stopping the server or revealing results publicly. Set `DATABASE_PATH` for a non-default database file. This output includes private choices, so do not share it while voting is open.
+
 `VOTE_MODE` is read only at startup. The existing configuration values are retained for compatibility: `sondage` means voting, and `resultats` means results. No public button, URL parameter or endpoint can change the mode. While voting is open, the API exposes neither per-number counts nor the winner. In results mode, the server rejects all new votes. Open pages refresh every 10 seconds and when the window regains focus.
 
 ## Configuration
